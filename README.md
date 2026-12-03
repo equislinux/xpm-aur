@@ -47,6 +47,23 @@ is no combined progress line.
 
 ## Install
 
+### Install from a release binary
+
+Download `xpm-aur-linux-x86_64.tar.gz` or `xpm-aur-linux-aarch64.tar.gz`
+from [GitHub Releases](https://github.com/equislinux/xpm-aur/releases), matching
+the architecture shown by `uname -m`. From the download directory, run:
+
+```sh
+tar -xzf "xpm-aur-linux-$(uname -m).tar.gz" xpm-aur
+install -Dm755 xpm-aur "$HOME/.local/bin/xpm-aur"
+"$HOME/.local/bin/xpm-aur" --version
+```
+
+Add `$HOME/.local/bin` to your `PATH` to run `xpm-aur` by name. To update a
+manual installation, download the newer archive and repeat the same steps.
+If you installed `xpm-aur` through a package manager, update it through
+that package manager.
+
 From source:
 
 ```bash

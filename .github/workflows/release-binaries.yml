@@ -1,0 +1,89 @@
+name: Release binaries
+
+on:
+  pull_request:
+    paths:
+      - '.github/workflows/release-binaries.yml'
+  push:
+    tags:
+      - 'v[0-9]+.[0-9]+.[0-9]+'
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Build Linux ${{ matrix.arch }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: x86_64
+            runner: ubuntu-24.04
+          - arch: aarch64
+            runner: ubuntu-24.04-arm
+    runs-on: ${{ matrix.runner }}
+    steps:
+      - name: Get repository files
+        uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd
+        with:
+          persist-credentials: false
+
+      - name: Build release binary
+        run: cargo build --release --locked --workspace
+
+      - name: Check and package binary
+        shell: bash
+        env:
+          ARCH: ${{ matrix.arch }}
+        run: |
+          version="$(./target/release/xpm-aur --version)"
+          echo "$version"
+          if [[ "$GITHUB_REF_TYPE" == tag && "$version" != "xpm-aur ${GITHUB_REF_NAME#v}" ]]; then
+            echo "Binary version does not match tag $GITHUB_REF_NAME" >&2
+            exit 1
+          fi
+          mkdir -p dist
+          tar -czf "dist/xpm-aur-linux-$ARCH.tar.gz" -C target/release xpm-aur
+
+      - name: Upload binary archive
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: xpm-aur-linux-${{ matrix.arch }}
+          path: dist/xpm-aur-linux-${{ matrix.arch }}.tar.gz
+          if-no-files-found: error
+
+  publish:
+    if: github.event_name == 'push' && github.ref_type == 'tag'
+    needs: build
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - name: Download binary archives
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: xpm-aur-linux-*
+          path: dist
+          merge-multiple: true
+
+      - name: Attach binaries to the release
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          archives=(dist/xpm-aur-linux-x86_64.tar.gz dist/xpm-aur-linux-aarch64.tar.gz)
+          for archive in "${archives[@]}"; do
+            test -s "$archive"
+          done
+
+          if existing_assets="$(gh release view "$GITHUB_REF_NAME" --json assets --jq '.assets[].name')"; then
+            for archive in "${archives[@]}"; do
+              if ! grep -Fxq -- "${archive##*/}" <<< "$existing_assets"; then
+                gh release upload "$GITHUB_REF_NAME" "$archive"
+              fi
+            done
+          else
+            gh release create "$GITHUB_REF_NAME" "${archives[@]}" --verify-tag --generate-notes
+          fi
