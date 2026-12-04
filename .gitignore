@@ -1,1 +1,6 @@
 /target/
+/dist/
+/packaging/src/
+/packaging/pkg/
+/packaging/*.pkg.tar.zst
+/packaging/*.pkg.tar.zst.sig
